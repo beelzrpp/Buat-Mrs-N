@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070a1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Sunflower Night Illustration</title>
+<style>
+  :root {
+    --night-top: #070a1f;
+    --night-bottom: #1a1440;
+    --gold: #ffd23f;
+    --amber: #ffa800;
+    --seed: #4a2a0a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%; overflow: hidden; background: var(--night-top);
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+  }
+  body {
+    background: radial-gradient(ellipse at 50% 100%, #2b1f55 0%, var(--night-bottom) 40%, var(--night-top) 100%);
+  }
+  canvas {
+    position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; display: block;
+    touch-action: none; /* sentuhan tidak men-scroll/zoom halaman */
+  }
+  .caption {
+    position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); text-align: center;
+    padding: 0 16px;
+    font: 14px/1.4 Georgia, "Times New Roman", serif;
+    color: rgba(255, 224, 130, 0.7); letter-spacing: .04em; pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) { .caption { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="caption">Sentuh atau geser jari di layar untuk memunculkan hati kuning</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W, H, DPR;
+  let stars = [], flowers = [], hearts = [], fireflies = [];
+  let t = 0;
+  const isMobile = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+  const GLOW = isMobile ? 0 : 1; // matikan shadowBlur di HP agar tetap lancar
+  let lastW = 0;
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+    W = innerWidth; H = innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // address bar HP naik/turun hanya mengubah tinggi; jangan bangun ulang adegan
+    if (W !== lastW) { lastW = W; build(); }
+  }
+
+  function build() {
+    stars = Array.from({ length: Math.floor(W * H / (isMobile ? 7000 : 5000)) }, () => ({
+      x: rand(0, W), y: rand(0, H * 0.8), r: rand(0.4, 1.6),
+      p: rand(0, Math.PI * 2), s: rand(0.01, 0.04)
+    }));
+
+    const n = W < 600 ? 3 : 7;
+    flowers = [];
+    for (let i = 0; i < n; i++) {
+      const size = rand(0.7, 1.35) * Math.min(W, 900) / (W < 600 ? 5 : 9);
+      const x = (i + 0.5) / n * W + rand(-W / n * 0.2, W / n * 0.2);
+      const stemH = rand(0.28, 0.5) * H;
+      flowers.push({
+        x, size, stemH,
+        y: H - stemH,
+        phase: rand(0, Math.PI * 2),
+        sway: rand(0.012, 0.025),
+        petals: 14 + Math.floor(rand(0, 4))
+      });
+    }
+    flowers.sort((a, b) => a.size - b.size);
+
+    hearts = Array.from({ length: W < 600 ? 8 : 18 }, () => newHeart(true));
+    fireflies = Array.from({ length: isMobile ? 14 : 28 }, () => ({
+      x: rand(0, W), y: rand(H * 0.3, H), a: rand(0, Math.PI * 2), v: rand(0.2, 0.6), p: rand(0, 6)
+    }));
+  }
+
+  function newHeart(initial, x, y) {
+    return {
+      x: x ?? rand(0, W),
+      y: y ?? (initial ? rand(0, H) : H + 20),
+      s: rand(8, 20),
+      v: rand(0.3, 0.9),
+      d: rand(0, Math.PI * 2),
+      a: rand(0.35, 0.9),
+      life: 1
+    };
+  }
+
+  function drawHeart(x, y, s, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.shadowColor = '#ffd23f';
+    ctx.shadowBlur = 14 * GLOW;
+    ctx.fillStyle = '#ffe066';
+    ctx.beginPath();
+    ctx.moveTo(0, s * 0.3);
+    ctx.bezierCurveTo(-s, -s * 0.4, -s * 0.5, -s, 0, -s * 0.45);
+    ctx.bezierCurveTo(s * 0.5, -s, s, -s * 0.4, 0, s * 0.3);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawStar(s) {
+    const a = 0.4 + 0.6 * Math.abs(Math.sin(s.p + t * s.s));
+    ctx.fillStyle = `rgba(255, 244, 200, ${a})`;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawMoon() {
+    const x = W * 0.86, y = H * 0.16, r = Math.min(W, H) * 0.06;
+    const g = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 4);
+    g.addColorStop(0, 'rgba(255,230,140,.35)');
+    g.addColorStop(1, 'rgba(255,230,140,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff1b8';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawFlower(f) {
+    const sway = reduce ? 0 : Math.sin(t * f.sway + f.phase) * f.size * 0.12;
+    const hx = f.x + sway, hy = H - f.stemH;
+
+    // stem
+    ctx.strokeStyle = '#2f7d32';
+    ctx.lineWidth = Math.max(4, f.size * 0.09);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(f.x, H + 10);
+    ctx.quadraticCurveTo(f.x - sway * 0.2, H - f.stemH * 0.5, hx, hy);
+    ctx.stroke();
+
+    // leaves
+    ctx.fillStyle = '#3f9a43';
+    [[0.55, -1], [0.78, 1]].forEach(([k, dir]) => {
+      const lx = f.x + (hx - f.x) * (1 - k) * 0.5;
+      const ly = H - f.stemH * k;
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(dir * 0.7);
+      ctx.beginPath();
+      ctx.ellipse(dir * f.size * 0.45, 0, f.size * 0.5, f.size * 0.17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // glow
+    const glow = ctx.createRadialGradient(hx, hy, f.size * 0.3, hx, hy, f.size * 2.2);
+    glow.addColorStop(0, 'rgba(255,200,40,.45)');
+    glow.addColorStop(1, 'rgba(255,200,40,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(hx, hy, f.size * 2.2, 0, Math.PI * 2); ctx.fill();
+
+    // petals (two rings)
+    for (let ring = 0; ring < 2; ring++) {
+      const n = f.petals, off = ring * Math.PI / n;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + off;
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.rotate(a);
+        const len = f.size * (ring ? 0.95 : 1.1);
+        const grad = ctx.createLinearGradient(0, 0, len, 0);
+        grad.addColorStop(0, '#ff9f00');
+        grad.addColorStop(1, ring ? '#ffd23f' : '#ffe066');
+        ctx.fillStyle = grad;
+        ctx.shadowColor = 'rgba(255,200,40,.8)';
+        ctx.shadowBlur = 12 * GLOW;
+        ctx.beginPath();
+        ctx.moveTo(f.size * 0.35, 0);
+        ctx.quadraticCurveTo(len * 0.7, -f.size * 0.26, len, 0);
+        ctx.quadraticCurveTo(len * 0.7, f.size * 0.26, f.size * 0.35, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // center
+    const c = ctx.createRadialGradient(hx, hy, 0, hx, hy, f.size * 0.45);
+    c.addColorStop(0, '#6b3b10'); c.addColorStop(1, '#3a1d06');
+    ctx.fillStyle = c;
+    ctx.beginPath(); ctx.arc(hx, hy, f.size * 0.42, 0, Math.PI * 2); ctx.fill();
+
+    // seed spiral
+    ctx.fillStyle = 'rgba(255, 190, 70, .55)';
+    const dots = isMobile ? 40 : 70;
+    for (let i = 1; i < dots; i++) {
+      const r = Math.sqrt(i / dots) * f.size * 0.38;
+      const a = i * 2.39996323;
+      ctx.beginPath();
+      ctx.arc(hx + Math.cos(a) * r, hy + Math.sin(a) * r, Math.max(1, f.size * 0.018), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawGround() {
+    const g = ctx.createLinearGradient(0, H - 50, 0, H);
+    g.addColorStop(0, 'rgba(20,40,20,0)');
+    g.addColorStop(1, 'rgba(10,25,10,.9)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, H - 50, W, 50);
+  }
+
+  let paused = false;
+  function frame() {
+    if (paused) return;
+    t++;
+    ctx.clearRect(0, 0, W, H);
+
+    stars.forEach(drawStar);
+    drawMoon();
+    flowers.forEach(drawFlower);
+    drawGround();
+
+    fireflies.forEach(f => {
+      if (!reduce) {
+        f.a += rand(-0.1, 0.1);
+        f.x += Math.cos(f.a) * f.v; f.y += Math.sin(f.a) * f.v;
+        if (f.x < 0) f.x = W; if (f.x > W) f.x = 0;
+        if (f.y < H * 0.3) f.y = H; if (f.y > H) f.y = H * 0.3;
+      }
+      const al = 0.4 + 0.6 * Math.abs(Math.sin(f.p + t * 0.03));
+      ctx.fillStyle = `rgba(255, 240, 120, ${al})`;
+      ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 10 * GLOW;
+      ctx.beginPath(); ctx.arc(f.x, f.y, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+    });
+
+    hearts.forEach((h, i) => {
+      if (!reduce) {
+        h.y -= h.v;
+        h.x += Math.sin(t * 0.02 + h.d) * 0.5;
+        h.life -= 0.0007;
+      }
+      const edge = Math.min(1, Math.max(0, h.y / (H * 0.25)));
+      drawHeart(h.x, h.y, h.s, h.a * edge * Math.max(h.life, 0));
+      if (h.y < -20 || h.life <= 0) hearts[i] = newHeart(false);
+    });
+
+    requestAnimationFrame(frame);
+  }
+
+  function burst(x, y) {
+    for (let i = 0; i < 3; i++) {
+      const h = newHeart(false, x + rand(-20, 20), y + rand(-10, 10));
+      hearts.push(h);
+    }
+    const cap = isMobile ? 40 : 70;
+    if (hearts.length > cap) hearts.splice(0, hearts.length - cap);
+  }
+
+  addEventListener('resize', resize);
+  addEventListener('orientationchange', () => setTimeout(resize, 250));
+  canvas.addEventListener('pointerdown', e => burst(e.clientX, e.clientY));
+  let last = 0;
+  canvas.addEventListener('pointermove', e => {
+    const now = performance.now();
+    if (now - last > 120) { burst(e.clientX, e.clientY); last = now; }
+  });
+
+  document.addEventListener('visibilitychange', () => { paused = document.hidden; if (!paused) requestAnimationFrame(frame); });
+  resize();
+  frame();
+})();
+</script>
+</body>
+</html>
